@@ -13,39 +13,33 @@
 // the License.
 #![no_std]
 
-use core::ptr;
 use kernel::sync::spinlock::SpinLock;
 use pw_status::Result;
-
-// The main uart for QEMU riscv32 virt is a simple 16550 clone at 0x1000_0000
-const BASE_ADDR: usize = 0x1000_0000;
+use registers::uart;
 
 struct Uart {
-    base_addr: usize,
+    device: uart::Uart0,
 }
 
 impl Uart {
-    fn write_all(&self, buf: &[u8]) -> Result<()> {
-        unsafe {
-            for c in buf.iter() {
-                // Simply write the character to the fifo, assuming it
-                // will never back up. This is reasonable for a first
-                // implementation, but it is possible for qemu to eventually
-                // fill its buffers.
-                let ptr = ptr::with_exposed_provenance_mut::<u8>(self.base_addr);
-                ptr::write_volatile(ptr, *c);
+    fn write_all(&mut self, buf: &[u8]) -> Result<()> {
+        let reg = self.device.regs_mut();
+        for &byte in buf.iter() {
+            while reg.status().read().txfull() {
+                // Wait while the FIFO is full.
             }
-            Ok(())
+            reg.wdata().write(|w| w.wdata(byte as u32));
         }
+        Ok(())
     }
 }
 
 static UART: SpinLock<Uart> = SpinLock::new(Uart {
-    base_addr: BASE_ADDR,
+    device: unsafe { uart::Uart0::new() }
 });
 
 #[no_mangle]
 pub fn console_backend_write_all(buf: &[u8]) -> Result<()> {
-    let uart = UART.lock();
+    let mut uart = UART.lock();
     uart.write_all(buf)
 }

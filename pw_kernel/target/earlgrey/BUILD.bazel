@@ -143,6 +143,7 @@ rust_library(
     deps = [
         "//pw_kernel/kernel",
         "//pw_kernel/lib/pw_status",
+        "//pw_kernel/target/earlgrey/registers",
         "@rust_crates//:embedded-io",
     ],
 )

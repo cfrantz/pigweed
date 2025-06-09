@@ -37,9 +37,9 @@ MEMORY
 
   /* Internal Flash */
   /* TODO: where?? needed? */
-  FLASH(rx) : ORIGIN = 0x80000000, LENGTH = 1M
+  FLASH(rx) : ORIGIN = 0x20010000, LENGTH = 0x70000
   /* Internal SRAM */
-  RAM(rwx) : ORIGIN = 0x81000000, LENGTH = 1M
+  RAM(rw) : ORIGIN = 0x10000000, LENGTH = 0x20000
 
   /* Each memory region above has an associated .*.unused_space section that
    * overlays the unused space at the end of the memory segment. These segments
@@ -64,9 +64,54 @@ MEMORY
 
 SECTIONS
 {
+    /*
+     * We setup the OpenTitan manifest in the linker script so we can
+     * fill in relevant code offsets when we link the program.
+     */
+    .manifest ORIGIN(FLASH):
+    {
+        _manifest = .;
+        /* see: sw/device/silicon_creator/lib/manifest.h */
+        . += 384; /* rsa_signature */
+        . += 4;   /* usage_constraints.selector_bits */
+        LONG(0xa5a5a5a5);  /* usage_constraints.device_id (8 words)*/
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);
+        LONG(0xa5a5a5a5);  /* usage_constraints.manuf_state_creator */
+        LONG(0xa5a5a5a5);  /* usage_constraints.manuf_state_owner */
+        LONG(0xa5a5a5a5);  /* usage_constraints.life_cycle_state */
+        . += 384; /* rsa_modulus */
+        LONG(0x1d4); /* . = . + 4; address_translation (HardenedFalse) */
+        LONG(0x3042544f); /* . = . + 4; identifier (OTB0) */
+        SHORT(0x6c47); /* . = . + 2; manifest_version.minor */
+        SHORT(0x2);    /* . = . + 2; manifest_version.major */
+        LONG(_signed_region_end - ORIGIN(FLASH)); /* . = . + 4; signed_region_end */
+        LONG(_signed_region_end - ORIGIN(FLASH)); /* . = . + 4; length */
+        . += 4;   /* version_major */
+        . += 4;   /* version_minor */
+        . += 4;   /* security_version */
+        . += 8;   /* timestamp */
+        . += 32;  /* binding_value */
+        . += 4;   /* max_key_version */
+        LONG(_code_start - ORIGIN(FLASH)); /* . = . + 4; code_start */
+        LONG(_code_end   - ORIGIN(FLASH)); /* . = . + 4; code_end */
+        LONG(_start      - ORIGIN(FLASH)); /* . = . + 4; entry_point */
+        /* manifest extension table */
+        /* see: sw/device/silicon_creator/lib/base/chip.h */
+        /* CHIP_MANIFEST_EXT_TABLE_COUNT = 15 */
+        /* sizeof(manifest_ext_table_entry) = 8 */
+        . += 120; /* manifest_ext_table */
+    } > FLASH
+
   /* Main executable code. */
   .code : ALIGN(4)
   {
+    _code_start = .;
     /* Put reset handler first in .text section so it ends up as the entry */
     /* point of the program. */
     KEEP(*(.init));
@@ -78,7 +123,10 @@ SECTIONS
     KEEP(*(.init))
     KEEP(*(.fini))
 
+    /* OpenTitan requires the code start/end to be 4-byte aligned. */
     . = ALIGN(4);
+    _code_end = .;
+
     /* Constants.*/
     *(.rodata)
     *(.rodata*)
@@ -118,6 +166,8 @@ SECTIONS
    */
   .FLASH.unused_space (NOLOAD) : ALIGN(4)
   {
+    /* The end of the signed region is where unused flash starts. */
+    _signed_region_end = .;
     . = ABSOLUTE(ORIGIN(FLASH) + LENGTH(FLASH));
   } >FLASH
 
