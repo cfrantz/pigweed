@@ -542,3 +542,10 @@ register_toolchains(
 fake_fuchsia_sdk_extension = use_extension("@com_google_googletest//:fake_fuchsia_sdk.bzl", "fuchsia_sdk", dev_dependency = True)
 
 override_repo(fake_fuchsia_sdk_extension, "fuchsia_sdk")
+
+git_override(
+    module_name = "ureg",
+    commit = "412ca40146d5d2012417e493b4a01096b04edf4b",
+    remote = "https://github.com/chipsalliance/caliptra-ureg",
+)
+bazel_dep(name = "ureg")
