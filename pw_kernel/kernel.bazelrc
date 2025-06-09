@@ -76,14 +76,11 @@ test:k_qemu_virt_riscv32 --run_under="//pw_kernel/tooling:qemu \
 # =======================================
 common:k_earlgrey --config=k_common
 common:k_earlgrey --platforms=//pw_kernel/target/earlgrey:earlgrey
-run:k_earlgrey --run_under="//pw_kernel/tooling:qemu \
-  --cpu rv32 \
-  --machine virt \
+run:k_earlgrey --run_under="//pw_kernel/tooling:earlgrey \
+  --interface hyper310 \
   --image "
-test:k_earlgrey --run_under="//pw_kernel/tooling:qemu \
-  --cpu rv32 \
-  --machine virt \
-  --semihosting \
+test:k_earlgrey --run_under="//pw_kernel/tooling:earlgrey \
+  --interface hyper310 \
   --image "
 
 # RP2350 target configuration
