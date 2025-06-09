@@ -72,6 +72,20 @@ test:k_qemu_virt_riscv32 --run_under="//pw_kernel/tooling:qemu \
   --semihosting \
   --image "
 
+# OpenTitan Earlgrey target configuration
+# =======================================
+common:k_earlgrey --config=k_common
+common:k_earlgrey --platforms=//pw_kernel/target/earlgrey:earlgrey
+run:k_earlgrey --run_under="//pw_kernel/tooling:qemu \
+  --cpu rv32 \
+  --machine virt \
+  --image "
+test:k_earlgrey --run_under="//pw_kernel/tooling:qemu \
+  --cpu rv32 \
+  --machine virt \
+  --semihosting \
+  --image "
+
 # RP2350 target configuration
 # =======================================
 common:k_rp2350 --config=k_common
