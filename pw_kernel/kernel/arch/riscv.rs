@@ -21,6 +21,10 @@ mod protection;
 mod regs;
 mod spinlock;
 mod threads;
+
+// TODO: choose the timer implementation relevant to the target.
+//mod timer;
+#[path = "riscv/rv_timer.rs"]
 mod timer;
 
 use crate::arch::ArchInterface;
@@ -34,8 +38,26 @@ impl ArchInterface for Arch {
     type MemoryConfig = protection::MemoryConfig;
 
     fn early_init() {
+        // Ibex has custom double-fault-detection (see
+        // https://ibex-core.readthedocs.io/en/latest/03_reference/exception_interrupts.html#double-fault-detect).
+        // Opentitan has logic that looks at the double_fault_seen_o signal from
+        // ibex, and raises fatal_core_event. Unfortunately, this prevents our
+        // kernel-crash handler from executing, which is really annoying. So we
+        // clear the CPUCTRLSTS.SYNC_EXC_SEEN bit on every trap to ensure that
+        // ibex never detects a double fault.
+        // Revisit this after talking to the open-titan team to better
+        // understand how firmware should notify the user about fatal errors
+        // (and capture critical information)
+        // FIXME: This logic should only be used on ibex.
+        //csr_clear_bits::<{ csr::IBEX_CPUCTRLSTS }>(csr::IBEX_CPUCTLRSTS_MASK_SYNC_EXC_SEEN);
+        unsafe {
+            core::arch::asm!("csrc 0x7c0, {val}", val = in(reg) 0x40);
+        }
+
         // Make sure interrupts are disabled
         Self::disable_interrupts();
+        // TODO: hack to set MTVEC on Opentitan Earlgrey.
+        exceptions::setup_traps();
 
         timer::early_init();
     }

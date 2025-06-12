@@ -52,6 +52,7 @@ rust_library(
         "arch/riscv/protection.rs",
         "arch/riscv/regs.rs",
         "arch/riscv/regs/pmp.rs",
+        "arch/riscv/rv_timer.rs",
         "arch/riscv/spinlock.rs",
         "arch/riscv/threads.rs",
         "arch/riscv/timer.rs",

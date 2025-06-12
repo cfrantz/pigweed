@@ -18,6 +18,7 @@ use pw_log::info;
 use crate::arch::riscv::regs::{Cause, Exception, Interrupt, MCause, MCauseVal, MStatus};
 use crate::arch::riscv::timer;
 use crate::syscall::raw_handle_syscall;
+use core::arch::naked_asm;
 
 #[cfg(not(feature = "user_space"))]
 pub(crate) use riscv_macro::kernel_only_exception as exception;
@@ -139,6 +140,63 @@ unsafe extern "C" fn trap_handler(mcause: MCauseVal, mepc: usize, frame: &mut Tr
     match mcause.cause() {
         Cause::Interrupt(interrupt) => interrupt_handler(interrupt, mepc, frame),
         Cause::Exception(exception) => exception_handler(exception, mepc, frame),
+    }
+}
+
+#[naked]
+#[allow(named_asm_labels)]
+pub extern "C" fn setup_traps() {
+    unsafe {
+        naked_asm!(
+            "
+        la t0, (_pw_interrupt_vector + 1)
+        csrw mtvec, t0
+        ret
+
+        .option push
+        // No compressed instructions, no linker relaxation.
+        .option norvc
+        .option norelax
+
+        .balign 256
+        .global _pw_interrupt_vector
+_pw_interrupt_vector:
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        j _start_trap
+        .size _pw_interrupt_vector, .-_pw_interrupt_vector
+        .option pop
+        "
+        );
     }
 }
 

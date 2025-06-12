@@ -102,6 +102,7 @@ impl super::super::ThreadState for ArchThreadState {
             (*new_thread_state).frame as usize,
         );
 
+        /*
         // Memory config is swapped before the context switch instead of after.
         // This avoids needing a special case in the user mode thread init to
         // initialize the config.
@@ -112,6 +113,7 @@ impl super::super::ThreadState for ArchThreadState {
         if (*new_thread_state).memory_config != (*old_thread_state).memory_config {
             (*(*new_thread_state).memory_config).write();
         }
+        */
 
         // Note: there is a small window of time where the new memory configuration
         // is active (above) and the new thread is active (below).  Since this code
