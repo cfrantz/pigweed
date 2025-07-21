@@ -15,10 +15,10 @@
 use core::arch::{asm, naked_asm};
 use core::mem;
 
+use kernel::Arch;
 use kernel::scheduler::thread::Stack;
 use kernel::scheduler::{self, SchedulerState};
 use kernel::sync::spinlock::SpinLockGuard;
-use kernel::Arch;
 use log_if::debug_if;
 use pw_status::Result;
 
@@ -28,6 +28,7 @@ use crate::spinlock::BareSpinLock;
 
 const LOG_CONTEXT_SWITCH: bool = false;
 const LOG_THREAD_CREATE: bool = false;
+const LOG_MEMORY_PROTECTION: bool = false;
 
 #[repr(C)]
 struct ContextSwitchFrame {
@@ -113,6 +114,9 @@ impl Arch for super::Arch {
         // memory config space.
         #[cfg(feature = "user_space")]
         if (*new_thread_state).memory_config != (*old_thread_state).memory_config {
+            if LOG_MEMORY_PROTECTION {
+                (*(*new_thread_state).memory_config).dump();
+            }
             (*(*new_thread_state).memory_config).write();
         }
 
@@ -151,6 +155,10 @@ impl Arch for super::Arch {
     }
 
     fn early_init(self) {
+        if LOG_MEMORY_PROTECTION {
+            let mem = MemoryConfig::read();
+            mem.dump();
+        }
         // Make sure interrupts are disabled
         self.disable_interrupts();
 

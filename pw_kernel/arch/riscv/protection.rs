@@ -22,9 +22,7 @@ use crate::regs::pmp::*;
 /// Represents the full configuration of RISC-V memory configuration through
 /// the PMP block.
 #[derive(Clone)]
-pub struct MemoryConfig(
-    PmpConfig<{ KernelConfig::PMP_CFG_REGISTERS }, { KernelConfig::PMP_ENTRIES }>,
-);
+pub struct MemoryConfig(PmpConfig<{ KernelConfig::PMP_ENTRIES }>);
 
 impl MemoryConfig {
     /// Create a new `MemoryConfig` in a `const` context
@@ -42,6 +40,11 @@ impl MemoryConfig {
     /// Write this memory configuration to the PMP registers.
     pub unsafe fn write(&self) {
         unsafe { self.0.write() }
+    }
+
+    /// Read the memory configuration from the PMP registers.
+    pub fn read() -> Self {
+        unsafe { Self(PmpConfig::read()) }
     }
 
     /// Log the details of the memory configuration.
