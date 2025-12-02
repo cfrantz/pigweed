@@ -51,6 +51,16 @@ pub fn channel_transact(
     recv_data: &mut [u8],
     deadline: Instant,
 ) -> Result<usize> {
+    channel_transact_iovec(object_handle, &[send_data], &mut [recv_data], deadline)
+}
+
+#[inline(always)]
+pub fn channel_transact_iovec(
+    object_handle: u32,
+    send_data: &[&[u8]],
+    recv_data: &mut [&mut [u8]],
+    deadline: Instant,
+) -> Result<usize> {
     unsafe {
         SysCall::channel_transact(
             object_handle,
@@ -102,6 +112,15 @@ pub fn channel_async_cancel(object_handle: u32) -> Result<()> {
 
 #[inline(always)]
 pub fn channel_read(object_handle: u32, offset: usize, buffer: &mut [u8]) -> Result<usize> {
+    channel_read_iovec(object_handle, offset, &mut [buffer])
+}
+
+#[inline(always)]
+pub fn channel_read_iovec(
+    object_handle: u32,
+    offset: usize,
+    buffer: &mut [&mut [u8]],
+) -> Result<usize> {
     unsafe {
         SysCall::channel_read(object_handle, offset, buffer.as_mut_ptr(), buffer.len())
             .map(|ret| ret.cast_into())
@@ -110,6 +129,10 @@ pub fn channel_read(object_handle: u32, offset: usize, buffer: &mut [u8]) -> Res
 
 #[inline(always)]
 pub fn channel_respond(object_handle: u32, buffer: &[u8]) -> Result<()> {
+    channel_respond_iovec(object_handle, &[buffer])
+}
+#[inline(always)]
+pub fn channel_respond_iovec(object_handle: u32, buffer: &[&[u8]]) -> Result<()> {
     unsafe { SysCall::channel_respond(object_handle, buffer.as_ptr(), buffer.len()) }
 }
 
@@ -130,6 +153,11 @@ pub fn debug_shutdown(status: Result<()>) -> Result<()> {
 
 #[inline(always)]
 pub fn debug_log(buffer: &[u8]) -> Result<()> {
+    debug_log_iovec(&[buffer])
+}
+
+#[inline(always)]
+pub fn debug_log_iovec(buffer: &[&[u8]]) -> Result<()> {
     unsafe { SysCall::debug_log(buffer.as_ptr(), buffer.len()) }
 }
 

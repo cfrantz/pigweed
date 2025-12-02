@@ -417,9 +417,9 @@ unsafe extern "C" {
     ///   `deadline` was exceeded.
     pub fn channel_transact(
         object_handle: u32,
-        send_data: *mut u8,
+        send_data: *mut *mut u8,
         send_len: usize,
-        recv_data: *mut u8,
+        recv_data: *mut *mut u8,
         recv_len: usize,
         deadline: u64,
     ) -> isize;
@@ -513,7 +513,7 @@ unsafe extern "C" {
     ///   cancels the transaction.
     /// - [`Error::PermissionDenied`]: `buffer` does not reference a valid memory
     ///   region in this processes' address space.
-    pub fn channel_respond(object_handle: u32, buffer: *mut u8, buffer_len: usize) -> isize;
+    pub fn channel_respond(object_handle: u32, buffer: *mut *mut u8, buffer_len: usize) -> isize;
 
     /// Raise `Signals::USER` on a paired object's peer
     ///
@@ -597,9 +597,9 @@ pub trait SysCallInterface {
     #[expect(clippy::missing_safety_doc)]
     unsafe fn channel_transact(
         handle: u32,
-        send_data: *const u8,
+        send_data: *const &[u8],
         send_len: usize,
-        recv_data: *mut u8,
+        recv_data: *mut &mut [u8],
         recv_len: usize,
         deadline: u64,
     ) -> Result<u32>;
@@ -621,14 +621,14 @@ pub trait SysCallInterface {
     unsafe fn channel_read(
         object_handle: u32,
         offset: usize,
-        buffer: *mut u8,
+        buffer: *mut &mut [u8],
         buffer_len: usize,
     ) -> Result<u32>;
 
     #[expect(clippy::missing_safety_doc)]
     unsafe fn channel_respond(
         object_handle: u32,
-        buffer: *const u8,
+        buffer: *const &[u8],
         buffer_len: usize,
     ) -> Result<()>;
 
@@ -648,7 +648,7 @@ pub trait SysCallInterface {
     fn debug_shutdown(a: u32) -> Result<()>;
 
     #[expect(clippy::missing_safety_doc)]
-    unsafe fn debug_log(buffer: *const u8, buffer_len: usize) -> Result<()>;
+    unsafe fn debug_log(buffer: *const &[u8], buffer_len: usize) -> Result<()>;
 
     fn debug_nop() -> Result<()>;
 

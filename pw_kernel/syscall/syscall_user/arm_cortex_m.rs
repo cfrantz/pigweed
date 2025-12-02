@@ -169,9 +169,9 @@ syscall_veneer!(WaitGroupRemove, 2, wait_group_remove(
 ));
 syscall_veneer!(ChannelTransact, 5_u64, channel_transact(
     object_handle: u32,
-    send_data: *const u8,
+    send_data: *const &[u8],
     send_len: usize,
-    recv_data: *mut u8,
+    recv_data: *mut &mut [u8],
     recv_len: usize,
     deadline: u64
 ));
@@ -189,18 +189,19 @@ syscall_veneer!(ChannelAsyncCancel, 1, channel_async_cancel(object_handle: u32))
 syscall_veneer!(ChannelRead, 4, channel_read(
     handle: u32,
     offset: usize,
-    buffer: *mut u8,
+    buffer: *mut &mut [u8],
     buffer_len: usize
 ));
 syscall_veneer!(ChannelRespond, 3, channel_respond(
     handle: u32,
-    buffer: *const u8,
+    buffer: *const &[u8],
     buffer_len: usize
 ));
+
 syscall_veneer!(InterruptAck, 2, interrupt_ack(handle: u32, signal_mask: Signals));
 syscall_veneer!(DebugPutc, 1, putc(a: u32));
 syscall_veneer!(DebugShutdown, 1, shutdown(a: u32));
-syscall_veneer!(DebugLog, 2, log(buffer: *const u8, buffer_len: usize));
+syscall_veneer!(DebugLog, 2, log(buffer: *const &[u8], buffer_len: usize));
 syscall_veneer!(DebugNop, 0, nop());
 syscall_veneer!(DebugTriggerInterrupt, 1, debug_trigger_interrupt(irq: u32));
 
@@ -238,9 +239,9 @@ impl SysCallInterface for SysCall {
     #[inline(always)]
     unsafe fn channel_transact(
         handle: u32,
-        send_data: *const u8,
+        send_data: *const &[u8],
         send_len: usize,
-        recv_data: *mut u8,
+        recv_data: *mut &mut [u8],
         recv_len: usize,
         deadline: u64,
     ) -> Result<u32> {
@@ -278,14 +279,14 @@ impl SysCallInterface for SysCall {
     unsafe fn channel_read(
         handle: u32,
         offset: usize,
-        buffer: *mut u8,
+        buffer: *mut &mut [u8],
         buffer_len: usize,
     ) -> Result<u32> {
         SysCallReturnValue::from(unsafe { channel_read(handle, offset, buffer, buffer_len) }).into()
     }
 
     #[inline(always)]
-    unsafe fn channel_respond(handle: u32, buffer: *const u8, buffer_len: usize) -> Result<()> {
+    unsafe fn channel_respond(handle: u32, buffer: *const &[u8], buffer_len: usize) -> Result<()> {
         SysCallReturnValue::from(unsafe { channel_respond(handle, buffer, buffer_len) }).into()
     }
 
@@ -335,7 +336,7 @@ impl SysCallInterface for SysCall {
     }
 
     #[inline(always)]
-    unsafe fn debug_log(buffer: *const u8, buffer_len: usize) -> Result<()> {
+    unsafe fn debug_log(buffer: *const &[u8], buffer_len: usize) -> Result<()> {
         SysCallReturnValue::from(unsafe { log(buffer, buffer_len) }).into()
     }
 

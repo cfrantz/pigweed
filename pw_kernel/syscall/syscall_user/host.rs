@@ -38,11 +38,11 @@ impl SysCallInterface for SysCall {
     }
 
     #[inline(always)]
-    unsafe fn channel_transact(
+    unsafe fn channel_transact_iovec(
         _handle: u32,
-        _send_data: *const u8,
+        _send_data: *const &[u8],
         _send_len: usize,
-        _recv_data: *mut u8,
+        _recv_data: *mut &mut [u8],
         _recv_len: usize,
         _deadline: u64,
     ) -> Result<u32> {
@@ -74,14 +74,18 @@ impl SysCallInterface for SysCall {
     unsafe fn channel_read(
         _handle: u32,
         _offset: usize,
-        _buffer: *mut u8,
+        _buffer: *mut &mut [u8],
         _buffer_len: usize,
     ) -> Result<u32> {
         Err(pw_status::Error::Unimplemented)
     }
 
     #[inline(always)]
-    unsafe fn channel_respond(_handle: u32, _buffer: *const u8, _buffer_len: usize) -> Result<()> {
+    unsafe fn channel_respond_iovec(
+        _handle: u32,
+        _buffer: *const &[u8],
+        _buffer_len: usize,
+    ) -> Result<()> {
         Err(pw_status::Error::Unimplemented)
     }
 
@@ -131,7 +135,7 @@ impl SysCallInterface for SysCall {
     }
 
     #[inline(always)]
-    unsafe fn debug_log(_buffer: *const u8, _buffer_len: usize) -> Result<()> {
+    unsafe fn debug_log(_buffer: *const &[u8], _buffer_len: usize) -> Result<()> {
         Err(pw_status::Error::Unimplemented)
     }
 
