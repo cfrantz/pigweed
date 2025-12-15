@@ -49,6 +49,7 @@ rust_library(
     name = "userspace",
     srcs = [
         "lib.rs",
+        "iovec.rs",
         "syscall.rs",
         "time.rs",
     ],

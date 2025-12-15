@@ -18,6 +18,7 @@ use syscall_defs::SysCallInterface;
 pub use syscall_defs::{Signals, WaitReturn};
 use syscall_user::SysCall;
 
+use crate::iovec::{AsIoVec, AsIoVecMut, AsSlice, AsSliceMut};
 use crate::time::Instant;
 
 #[inline(always)]
@@ -47,27 +48,21 @@ pub fn wait_group_remove(wait_group: u32, object: u32) -> Result<()> {
 #[inline(always)]
 pub fn channel_transact(
     object_handle: u32,
-    send_data: &[u8],
-    recv_data: &mut [u8],
+    send_data: impl AsSlice,
+    recv_data: impl AsSliceMut,
     deadline: Instant,
 ) -> Result<usize> {
-    channel_transact_iovec(object_handle, &[send_data], &mut [recv_data], deadline)
-}
-
-#[inline(always)]
-pub fn channel_transact_iovec(
-    object_handle: u32,
-    send_data: &[&[u8]],
-    recv_data: &mut [&mut [u8]],
-    deadline: Instant,
-) -> Result<usize> {
+    let send_data = send_data.as_slice();
+    let mut recv_data = recv_data.as_slice();
     unsafe {
+        let send_vec = send_data.as_iovec();
+        let recv_vec = recv_data.as_iovec();
         SysCall::channel_transact(
             object_handle,
-            send_data.as_ptr(),
-            send_data.len(),
-            recv_data.as_mut_ptr(),
-            recv_data.len(),
+            send_vec.as_ptr(),
+            send_vec.len(),
+            recv_vec.as_mut_ptr(),
+            recv_vec.len(),
             deadline.ticks(),
         )
         .map(|ret| ret.cast_into())
@@ -110,30 +105,24 @@ pub fn channel_async_cancel(object_handle: u32) -> Result<()> {
     SysCall::channel_async_cancel(object_handle)
 }
 
-#[inline(always)]
-pub fn channel_read(object_handle: u32, offset: usize, buffer: &mut [u8]) -> Result<usize> {
-    channel_read_iovec(object_handle, offset, &mut [buffer])
-}
 
 #[inline(always)]
-pub fn channel_read_iovec(
-    object_handle: u32,
-    offset: usize,
-    buffer: &mut [&mut [u8]],
-) -> Result<usize> {
+pub fn channel_read(object_handle: u32, offset: usize, buffer: impl AsSliceMut) -> Result<usize> {
+    let mut buffer = buffer.as_slice();
     unsafe {
-        SysCall::channel_read(object_handle, offset, buffer.as_mut_ptr(), buffer.len())
+        let buf_vec = buffer.as_iovec();
+        SysCall::channel_read(object_handle, offset, buf_vec.as_mut_ptr(), buf_vec.len())
             .map(|ret| ret.cast_into())
     }
 }
 
 #[inline(always)]
-pub fn channel_respond(object_handle: u32, buffer: &[u8]) -> Result<()> {
-    channel_respond_iovec(object_handle, &[buffer])
-}
-#[inline(always)]
-pub fn channel_respond_iovec(object_handle: u32, buffer: &[&[u8]]) -> Result<()> {
-    unsafe { SysCall::channel_respond(object_handle, buffer.as_ptr(), buffer.len()) }
+pub fn channel_respond<'a>(object_handle: u32, buffer: impl AsSlice) -> Result<()> {
+    let buffer = buffer.as_slice();
+    unsafe {
+        let buf_vec = buffer.as_iovec();
+        SysCall::channel_respond(object_handle, buf_vec.as_ptr(), buf_vec.len())
+    }
 }
 
 #[inline(always)]
@@ -152,13 +141,12 @@ pub fn debug_shutdown(status: Result<()>) -> Result<()> {
 }
 
 #[inline(always)]
-pub fn debug_log(buffer: &[u8]) -> Result<()> {
-    debug_log_iovec(&[buffer])
-}
-
-#[inline(always)]
-pub fn debug_log_iovec(buffer: &[&[u8]]) -> Result<()> {
-    unsafe { SysCall::debug_log(buffer.as_ptr(), buffer.len()) }
+pub fn debug_log(buffer: impl AsSlice) -> Result<()> {
+    let buffer = buffer.as_slice();
+    unsafe {
+        let buf_vec = buffer.as_iovec();
+        SysCall::debug_log(buf_vec.as_ptr(), buf_vec.len())
+    }
 }
 
 #[inline(always)]
