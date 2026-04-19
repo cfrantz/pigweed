@@ -159,9 +159,9 @@ fn handle_channel_transact<'a, K: Kernel>(kernel: K, mut args: K::SyscallArgs<'a
     log_if::debug_if!(SYSCALL_DEBUG, "syscall: handling channel_transact");
     let handle = args.next_u32()?;
     let send_data_addr = args.next_usize()?;
-    let send_data_len = args.next_usize()?;
+    let send_data_len = args.next_usize()? as isize;
     let recv_data_addr = args.next_usize()?;
-    let recv_data_len = args.next_usize()?;
+    let recv_data_len = args.next_usize()? as isize;
     let deadline: Instant<K::Clock> = args.next_instant()?;
 
     log_if::debug_if!(
@@ -176,13 +176,13 @@ fn handle_channel_transact<'a, K: Kernel>(kernel: K, mut args: K::SyscallArgs<'a
     );
 
     let object = lookup_handle(kernel, handle)?;
-    let send_buffer = SyscallBuffer::new_iovec_in_current_process(
+    let send_buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadOnlyData,
         send_data_addr,
         send_data_len,
     )?;
-    let recv_buffer = SyscallBuffer::new_iovec_in_current_process(
+    let recv_buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadWriteData,
         recv_data_addr,
@@ -201,18 +201,18 @@ fn handle_channel_async_transact<'a, K: Kernel>(
     log_if::debug_if!(SYSCALL_DEBUG, "syscall: handling channel_async_transact");
     let handle = args.next_u32()?;
     let send_data_addr = args.next_usize()?;
-    let send_data_len = args.next_usize()?;
+    let send_data_len = args.next_usize()? as isize;
     let recv_data_addr = args.next_usize()?;
-    let recv_data_len = args.next_usize()?;
+    let recv_data_len = args.next_usize()? as isize;
 
     let object = lookup_handle(kernel, handle)?;
-    let send_buffer = SyscallBuffer::new_buffer_in_current_process(
+    let send_buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadOnlyData,
         send_data_addr,
         send_data_len,
     )?;
-    let recv_buffer = SyscallBuffer::new_buffer_in_current_process(
+    let recv_buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadWriteData,
         recv_data_addr,
@@ -261,10 +261,10 @@ fn handle_channel_read<'a, K: Kernel>(kernel: K, mut args: K::SyscallArgs<'a>) -
     let handle = args.next_u32()?;
     let offset = args.next_usize()?;
     let buffer_addr = args.next_usize()?;
-    let buffer_len = args.next_usize()?;
+    let buffer_len = args.next_usize()? as isize;
 
     let object = lookup_handle(kernel, handle)?;
-    let buffer = SyscallBuffer::new_iovec_in_current_process(
+    let buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadWriteData,
         buffer_addr,
@@ -280,10 +280,10 @@ fn handle_channel_respond<'a, K: Kernel>(kernel: K, mut args: K::SyscallArgs<'a>
     log_if::debug_if!(SYSCALL_DEBUG, "syscall: handling channel_respond");
     let handle = args.next_u32()?;
     let buffer_addr = args.next_usize()?;
-    let buffer_len = args.next_usize()?;
+    let buffer_len = args.next_usize()? as isize;
 
     let object = lookup_handle(kernel, handle)?;
-    let buffer = SyscallBuffer::new_iovec_in_current_process(
+    let buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadOnlyData,
         buffer_addr,
@@ -382,8 +382,8 @@ fn handle_debug_shutdown<'a, K: Kernel>(_kernel: K, mut args: K::SyscallArgs<'a>
 
 fn handle_debug_log<'a, K: Kernel>(kernel: K, mut args: K::SyscallArgs<'a>) -> Result<u64> {
     let buffer_addr = args.next_usize()?;
-    let buffer_len = args.next_usize()?;
-    let buffer = SyscallBuffer::new_iovec_in_current_process(
+    let buffer_len = args.next_usize()? as isize;
+    let buffer = SyscallBuffer::new_in_current_process(
         kernel,
         MemoryRegionType::ReadOnlyData,
         buffer_addr,

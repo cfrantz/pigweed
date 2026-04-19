@@ -417,10 +417,10 @@ unsafe extern "C" {
     ///   `deadline` was exceeded.
     pub fn channel_transact(
         object_handle: u32,
-        send_data: *mut *mut u8,
-        send_len: usize,
-        recv_data: *mut *mut u8,
-        recv_len: usize,
+        send_data: *mut u8,
+        send_len: isize,
+        recv_data: *mut u8,
+        recv_len: isize,
         deadline: u64,
     ) -> isize;
 
@@ -446,9 +446,9 @@ unsafe extern "C" {
     pub fn channel_async_transact(
         object_handle: u32,
         send_data: *const u8,
-        send_len: usize,
+        send_len: isize,
         recv_data: *mut u8,
-        recv_len: usize,
+        recv_len: isize,
     ) -> isize;
 
     /// Completes an asynchronous channel transaction
@@ -494,7 +494,7 @@ unsafe extern "C" {
         object_handle: u32,
         offset: usize,
         buffer: *mut u8,
-        buffer_len: usize,
+        buffer_len: isize,
     ) -> isize;
 
     /// Respond to and complete a pending transaction
@@ -513,7 +513,7 @@ unsafe extern "C" {
     ///   cancels the transaction.
     /// - [`Error::PermissionDenied`]: `buffer` does not reference a valid memory
     ///   region in this processes' address space.
-    pub fn channel_respond(object_handle: u32, buffer: *mut *mut u8, buffer_len: usize) -> isize;
+    pub fn channel_respond(object_handle: u32, buffer: *mut u8, buffer_len: isize) -> isize;
 
     /// Raise `Signals::USER` on a paired object's peer
     ///
@@ -597,10 +597,10 @@ pub trait SysCallInterface {
     #[expect(clippy::missing_safety_doc)]
     unsafe fn channel_transact(
         handle: u32,
-        send_data: *const &[u8],
-        send_len: usize,
-        recv_data: *mut &mut [u8],
-        recv_len: usize,
+        send_data: *const u8,
+        send_len: isize,
+        recv_data: *mut u8,
+        recv_len: isize,
         deadline: u64,
     ) -> Result<u32>;
 
@@ -608,9 +608,9 @@ pub trait SysCallInterface {
     unsafe fn channel_async_transact(
         handle: u32,
         send_data: *const u8,
-        send_len: usize,
+        send_len: isize,
         recv_data: *mut u8,
-        recv_len: usize,
+        recv_len: isize,
     ) -> Result<()>;
 
     fn channel_async_transact_complete(handle: u32) -> Result<u32>;
@@ -621,15 +621,15 @@ pub trait SysCallInterface {
     unsafe fn channel_read(
         object_handle: u32,
         offset: usize,
-        buffer: *mut &mut [u8],
-        buffer_len: usize,
+        buffer: *mut u8,
+        buffer_len: isize,
     ) -> Result<u32>;
 
     #[expect(clippy::missing_safety_doc)]
     unsafe fn channel_respond(
         object_handle: u32,
-        buffer: *const &[u8],
-        buffer_len: usize,
+        buffer: *const u8,
+        buffer_len: isize,
     ) -> Result<()>;
 
     fn interrupt_ack(object_handle: u32, signal_mask: Signals) -> Result<()>;
@@ -648,7 +648,7 @@ pub trait SysCallInterface {
     fn debug_shutdown(a: u32) -> Result<()>;
 
     #[expect(clippy::missing_safety_doc)]
-    unsafe fn debug_log(buffer: *const &[u8], buffer_len: usize) -> Result<()>;
+    unsafe fn debug_log(buffer: *const u8, buffer_len: isize) -> Result<()>;
 
     fn debug_nop() -> Result<()>;
 

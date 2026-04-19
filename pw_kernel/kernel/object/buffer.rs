@@ -16,14 +16,93 @@ use core::ptr::NonNull;
 
 use memory_config::MemoryRegionType;
 use pw_status::{Error, Result};
+use scatter_gather::{Slice, scatter_gather_copy};
 
 use crate::Kernel;
 use crate::scheduler::thread::ProcessRef;
 
-// NOTE: we assume a rust slice is a fat pointer consisting of a pointer to data and a length.
-struct Slice {
-    addr: NonNull<u8>,
-    size: usize,
+/// A `Buffer` represents a buffer or vector of buffers in a user process.
+pub enum Buffer {
+    Buffer(Slice<u8>),
+    Vector(Slice<Slice<u8>>),
+}
+
+impl Buffer {
+    fn new(address: usize, size: isize) -> Result<Self> {
+        let Some(address) = NonNull::<u8>::new(core::ptr::with_exposed_provenance_mut(address))
+        else {
+            return Err(Error::InvalidArgument);
+        };
+        if size >= 0 {
+            Ok(Buffer::Buffer(Slice {
+                addr: address,
+                size: size as usize,
+            }))
+        } else {
+            Ok(Buffer::Vector(Slice {
+                addr: address.cast(),
+                size: -size as usize,
+            }))
+        }
+    }
+
+    fn _check_access<K: Kernel>(
+        start: usize,
+        size: usize,
+        access_type: MemoryRegionType,
+        process: &ProcessRef<K>,
+    ) -> Result<usize> {
+        if size > 0 {
+            // We only need to check if the size is greater than zero.
+            // The pointer for zero-sized objects will be invalid, so
+            // we shouldn't check access.
+            if !process.range_has_access(access_type, start..(start + size)) {
+                return Err(Error::PermissionDenied);
+            }
+        }
+        Ok(size)
+    }
+    fn check_access<K: Kernel>(
+        &self,
+        access_type: MemoryRegionType,
+        process: &ProcessRef<K>,
+    ) -> Result<usize> {
+        let total_size = match self {
+            Buffer::Buffer(buf) => {
+                Self::_check_access(buf.addr.as_ptr() as usize, buf.size, access_type, process)?
+            }
+
+            Buffer::Vector(vec) => {
+                let mut sum = 0;
+                // First make sure we can access the vector of slices.
+                let _ = Self::_check_access(
+                    vec.addr.as_ptr() as usize,
+                    vec.size * core::mem::size_of::<Slice<u8>>(),
+                    access_type,
+                    process,
+                )?;
+                // Then check each item in the vector and sum up the total size in bytes.
+                for item in vec.as_slice() {
+                    sum += Self::_check_access(
+                        item.addr.as_ptr() as usize,
+                        item.size,
+                        access_type,
+                        process,
+                    )?;
+                }
+                sum
+            }
+        };
+        Ok(total_size)
+    }
+
+    #[must_use]
+    fn as_slices(&self) -> &[Slice<u8>] {
+        match self {
+            Buffer::Buffer(buf) => core::slice::from_ref(buf),
+            Buffer::Vector(vec) => vec.as_slice(),
+        }
+    }
 }
 
 // A buffer that resides in a process
@@ -36,104 +115,36 @@ struct Slice {
 // * Operation on the buffer always respects the access rights of the process to which
 //   it is bound.
 pub struct SyscallBuffer {
-    // Pointer to an iovec of byte buffers.
-    addr: NonNull<Slice>,
+    // Pointer to the user buffer.
+    buffer: Buffer,
     // The sum of the sizes of all the buffers in the iovec.
     size: usize,
-    // The length of the iovec:
-    //     iovec_len will be >= 0 if `addr` points at a slice of slices.
-    //     iovec_len will be -1 if `addr` points at a single u8 slice.
-    iovec_len: isize,
     access_type: MemoryRegionType,
 }
 
 impl SyscallBuffer {
-    /// Create a new iovec-buffer with access rights bound to the current process.
-    pub fn new_iovec_in_current_process<K: Kernel>(
+    /// Create a new buffer with access rights bound to the current process.
+    pub fn new_in_current_process<K: Kernel>(
         kernel: K,
         access_type: MemoryRegionType,
         address: usize,
-        length: usize,
+        length: isize,
     ) -> Result<Self> {
         let sched = kernel.get_scheduler().lock(kernel);
         let process = sched.current_thread().process();
+        let buffer = Buffer::new(address, length)?;
 
         // SAFETY: Since there is no dynamic memory and processes can not be
         // terminated and restarted, the access check can happen at buffer creates
         // and still uphold the invariant that the processes access rights are respected.
         //
         // TODO: https://pwbug.dev/442660183 - Handle access checks with process termination.
-        if !process.range_has_access(
-            access_type,
-            address..address + length * core::mem::size_of::<Slice>(),
-        ) {
-            return Err(Error::PermissionDenied);
-        }
-
-        let Some(addr) = NonNull::new(core::ptr::with_exposed_provenance_mut(address)) else {
-            return Err(Error::InvalidArgument);
-        };
-        let iovec = unsafe { core::slice::from_raw_parts(addr.as_ptr(), length) };
-        let size = Self::check_access(access_type, iovec, process)?;
+        let size = buffer.check_access(access_type, &process)?;
         Ok(Self {
-            addr,
+            buffer,
             size,
-            iovec_len: length as isize,
             access_type,
         })
-    }
-
-    /// Create a new single buffer with access rights bound to the current process.
-    pub fn new_buffer_in_current_process<K: Kernel>(
-        kernel: K,
-        access_type: MemoryRegionType,
-        address: usize,
-        length: usize,
-    ) -> Result<Self> {
-        let sched = kernel.get_scheduler().lock(kernel);
-        let process = sched.current_thread().process();
-
-        // SAFETY: Since there is no dynamic memory and processes can not be
-        // terminated and restarted, the access check can happen at buffer creates
-        // and still uphold the invariant that the processes access rights are respected.
-        //
-        // TODO: https://pwbug.dev/442660183 - Handle access checks with process termination.
-        if !process.range_has_access(access_type, address..address + length) {
-            return Err(Error::PermissionDenied);
-        }
-
-        let Some(addr) = NonNull::new(core::ptr::with_exposed_provenance_mut(address)) else {
-            return Err(Error::InvalidArgument);
-        };
-        Ok(Self {
-            addr,
-            size: length,
-            iovec_len: -1,
-            access_type,
-        })
-    }
-
-    fn check_access<K: Kernel>(
-        access_type: MemoryRegionType,
-        iovec: &[Slice],
-        process: ProcessRef<K>,
-    ) -> Result<usize> {
-        let mut size = 0;
-        // Check each component of the slice.
-        for v in iovec.iter() {
-            if v.size == 0 {
-                // We don't have to check permissions of a zero-length slice.
-                // Rust will typically create an invalid pointer to represent a zero-length slice.
-                continue;
-            }
-            let start = v.addr.as_ptr() as usize;
-            let end = start + v.size;
-            size += v.size;
-            if !process.range_has_access(access_type, start..end) {
-                return Err(Error::PermissionDenied);
-            }
-        }
-        Ok(size)
     }
 
     /// Returns the size of the buffer.
@@ -176,88 +187,15 @@ impl SyscallBuffer {
         let available_bytes = self.size - offset;
         let copy_len = min(available_bytes, into_buffer.size);
 
-        // We create slice-of-slice for the source and destination in case they're single buffers.
-        // We won't use these unless the iovec_len is correct.
-        let single_src = [self.as_slice()];
-        let single_dst = [into_buffer.as_slice()];
-
-        let src = if self.iovec_len == -1 {
-            single_src.as_slice()
-        } else {
-            self.as_slice_slice()
-        };
-        let dst = if into_buffer.iovec_len == -1 {
-            single_dst.as_slice()
-        } else {
-            into_buffer.as_slice_slice()
-        };
-
-        let copied = Self::copy_iovec_to_iovec(offset, copy_len, src, dst);
+        // SAFETY: The access right invariant is upheld at buffer creation time
+        // where the addr and size fields are validated.
+        let copied = scatter_gather_copy(
+            offset,
+            copy_len,
+            self.buffer.as_slices(),
+            into_buffer.buffer.as_slices(),
+        );
         Ok(copied)
-    }
-
-    fn copy_iovec_to_iovec(
-        src_offset: usize,
-        copy_len: usize,
-        src: &[Slice],
-        dst: &[Slice],
-    ) -> usize {
-        let mut copy_len = copy_len;
-        let mut copied = 0;
-        // src and dst indices into the slice of slices.
-        let mut src_index = 0;
-        let mut dst_index = 0;
-        // src and dst offsets of the slice indexed by src_index or dst_index.
-        let mut src_offset = src_offset;
-        let mut dst_offset = 0;
-
-        // Advance src index to the src slice that contains the actual start.
-        while src_offset >= src[src_index].size {
-            src_offset -= src[src_index].size;
-            src_index += 1;
-        }
-        loop {
-            // Determine how many bytes we can copy.
-            let n = min(
-                src[src_index].size - src_offset,
-                dst[dst_index].size - dst_offset,
-            );
-            let n = min(n, copy_len);
-            unsafe {
-                src[src_index]
-                    .addr
-                    .byte_add(src_offset)
-                    .copy_to(dst[dst_index].addr.byte_add(dst_offset), n);
-            }
-
-            copied += n;
-            copy_len -= n;
-            if copy_len == 0 {
-                // Exit if we're done.
-                return copied;
-            }
-
-            // Advance to the next src slice if we've exhausted this one.
-            src_offset += n;
-            if src_offset == src[src_index].size {
-                src_index += 1;
-                src_offset = 0;
-            }
-
-            // Advance to the next dst slice if we've exhausted this one.
-            dst_offset += n;
-            if dst_offset == dst[dst_index].size {
-                dst_index += 1;
-                dst_offset = 0;
-            }
-        }
-    }
-
-    #[must_use]
-    fn as_slice_slice(&self) -> &[Slice] {
-        // TODO: panic if iovec_len == -1
-        // When iovec_len >= 0, `addr` points to a userspace slice of slices.
-        unsafe { core::slice::from_raw_parts(self.addr.as_ptr(), self.iovec_len as usize) }
     }
 
     #[must_use]
@@ -265,18 +203,7 @@ impl SyscallBuffer {
         unsafe {
             // Safety: Address and size are checked and validated in `new()`.
             // The `Slice` type is isomorphic to the underlying rust representation of a slice.
-            core::mem::transmute(self.as_slice_slice())
-        }
-    }
-
-    #[must_use]
-    fn as_slice(&self) -> Slice {
-        // TODO: panic if iovec_len >= 0.  You must not use this slice if the buffer is an iovec.
-        // When iovec_len == -1, `addr` points to a userspace u8 buffer of length `self.size`.
-        let addr = unsafe { core::mem::transmute::<NonNull<Slice>, NonNull<u8>>(self.addr) };
-        Slice {
-            addr,
-            size: self.size,
+            core::mem::transmute(self.buffer.as_slices())
         }
     }
 }
